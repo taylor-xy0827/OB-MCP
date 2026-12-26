@@ -1,0 +1,23 @@
+services:
+  mcp:
+    restart: unless-stopped
+    ports: !reset []
+    volumes: !override
+      - type: bind
+        source: ${OB_MCP_DATA_DIR:-./sandbox/para}
+        target: /notes
+        bind:
+          create_host_path: false
+    environment:
+      OB_MCP_FULL_VAULT: "1"
+      OB_MCP_EXCLUDED_ROOT: ${OB_MCP_EXCLUDED_ROOT:-03-Resources}
+      RULES_FILE: /notes/AGENTS.md
+  headless:
+    restart: unless-stopped
+  tunnel:
+    restart: unless-stopped
+    environment:
+      MCP_STARTUP_WAIT_TIMEOUT: 60s
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]

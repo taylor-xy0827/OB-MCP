@@ -1,0 +1,5 @@
+services:
+  mcp:
+    build: !reset null
+    image: ${OB_MCP_IMAGE:?Set the candidate image}
+    pull_policy: never

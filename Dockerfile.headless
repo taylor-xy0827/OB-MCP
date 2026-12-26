@@ -1,0 +1,8 @@
+FROM node:22-bookworm-slim
+RUN npm install --global obsidian-headless@0.0.14 --no-audit --no-fund
+RUN mkdir -p /state /vault && chown node:node /state /vault
+ENV HOME=/state
+USER node
+WORKDIR /vault
+ENTRYPOINT ["ob"]
+CMD ["sync", "--path", "/vault", "--continuous"]

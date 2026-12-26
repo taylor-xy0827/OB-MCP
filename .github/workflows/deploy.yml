@@ -1,0 +1,52 @@
+name: OB-MCP images
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: ob-mcp-main
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+    env:
+      REPOSITORY: ghcr.io/taylor-xy0827/ob-mcp
+    steps:
+      - uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10 # v6.0.3
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '22'
+          package-manager-cache: false
+      - name: Build and test MCP on simulated notes
+        run: |
+          set -euo pipefail
+          docker build --platform linux/amd64 \
+            --label "org.opencontainers.image.source=$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" \
+            --label "org.opencontainers.image.revision=$GITHUB_SHA" \
+            -t "$REPOSITORY:$GITHUB_SHA" .
+          bash deploy/check-image.sh "$REPOSITORY:$GITHUB_SHA"
+      - name: Publish tested image
+        env:
+          GHCR_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          echo "$GHCR_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker push "$REPOSITORY:$GITHUB_SHA"
+          # A newer push may have arrived while the test was running.
+          latest=$(curl -fsS -H "Authorization: Bearer $GHCR_TOKEN" \
+            "$GITHUB_API_URL/repos/$GITHUB_REPOSITORY/commits/main" | jq -er .sha)
+          if [ "$latest" != "$GITHUB_SHA" ]; then
+            echo "A newer revision exists. Skipping promotion."
+            exit 0
+          fi
+          docker tag "$REPOSITORY:$GITHUB_SHA" "$REPOSITORY:main"
+          docker push "$REPOSITORY:main"

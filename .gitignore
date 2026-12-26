@@ -1,0 +1,9 @@
+node_modules/
+.env*
+*.key
+*.key.*
+state/
+*.pem
+sandbox/
+*.log
+.DS_Store

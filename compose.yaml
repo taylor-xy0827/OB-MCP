@@ -1,0 +1,51 @@
+services:
+  tunnel:
+    profiles: [openai]
+    image: ob-mcp-tunnel:local
+    depends_on: [mcp]
+    environment:
+      MCP_SERVER_URL: http://mcp:3000/mcp
+      CONTROL_PLANE_TUNNEL_ID: ${CONTROL_PLANE_TUNNEL_ID:-}
+    command: ["--control-plane.api-key=file:/run/secrets/tunnel_key"]
+    secrets: [tunnel_key]
+  headless:
+    profiles: [sync]
+    build:
+      context: .
+      dockerfile: Dockerfile.headless
+    image: ob-mcp-headless:local
+    volumes:
+      - type: bind
+        source: ${OB_SYNC_DIR:-./sandbox/headless}
+        target: /vault
+        bind:
+          create_host_path: false
+      - headless-state:/state
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+  mcp:
+    build: .
+    ports:
+      - "127.0.0.1:38471:3000"
+    volumes:
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/00-Inbox:/notes/00-Inbox
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/01-Projects:/notes/01-Projects
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/02-Areas:/notes/02-Areas
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/04-Archives:/notes/04-Archives
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/_Templates:/notes/_Templates
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/_Canvas:/notes/_Canvas
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/_Excalidraw:/notes/_Excalidraw
+      - ${OB_MCP_DATA_DIR:-./sandbox/para}/AGENTS.md:/rules/AGENTS.md:ro
+    environment:
+      NOTES_DIR: /notes
+      RULES_FILE: /rules/AGENTS.md
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+secrets:
+  tunnel_key:
+    file: ./.tunnel.key
+volumes:
+  headless-state:

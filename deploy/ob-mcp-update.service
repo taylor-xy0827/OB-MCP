@@ -1,0 +1,11 @@
+[Unit]
+Description=Check and deploy the OB-MCP image
+After=docker.service network-online.target
+Requires=docker.service
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/ob-mcp
+ExecStart=/bin/bash /opt/ob-mcp/deploy/update.sh
+TimeoutStartSec=180
+UMask=0077
