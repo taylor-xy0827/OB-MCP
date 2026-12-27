@@ -33,9 +33,13 @@ docker compose -p ob-mcp-demo down
 | `list_directory` | 列出直接子目录与 Markdown | `directory` 默认为根目录 |
 | `search_notes` | 递归检索路径和正文，返回标题、行号与片段 | `query`，可选 `directory`、`tag`、`date` |
 | `read_note` | 读取正文、大纲、小节或块，返回整篇版本 | `path`，可选 `mode`、`heading` 或 `block_id` |
-| `get_vault_instructions` | 获取笔记库的写入规则 | 空对象 |
+| `get_vault_instructions` | 读取笔记库的 `AGENTS.md`，了解目录结构、笔记格式和操作规则 | 空对象 |
 | `create_note` | 在已有目录新建笔记，拒绝同名覆盖 | `path`、`body` |
 | `edit_note` | 追加、插入或替换内容 | `path`、`version`、`operation`、`text`，按需传 `anchor` |
+
+每个对话首次访问此笔记库前，客户端助手先调用 `get_vault_instructions`，包括列目录、搜索和读笔记。助手根据返回的指南选择路径和搜索词，并在同一对话中复用指南。用户要求刷新、指南已变更或上下文中已无指南时，重新读取。
+
+用户明确要求跳过时，助手只对指定的只读操作跳过这一步。读取指南失败时，助手简要说明原因，继续只读查询。新建或编辑笔记前，助手必须已成功读取当前指南，否则暂停写入。调用顺序由客户端助手执行。
 
 列表和搜索每页默认 20 条，最多 50 条。把返回的 `nextOffset` 作为下一次的 `offset`，直到返回 null。日期采用 `YYYY-MM-DD` 标题。重名小节可用从外到内的标题数组定位。块定位和标题定位互斥。
 
@@ -48,7 +52,7 @@ docker compose -p ob-mcp-demo down
 }
 ```
 
-开始写入前调用 `get_vault_instructions`，展示目标路径、位置和拟写入的原文，等待用户确认。编辑时传入最近一次读取返回的 `version`。`append` 省略锚点，`insert_before`、`insert_after` 和 `replace` 要求锚点在选定范围内唯一。发生 `VERSION_CONFLICT` 时重新读取、预览并确认。
+写入前展示目标路径、位置和拟写入的原文，等待用户确认。编辑时传入最近一次读取返回的 `version`。`append` 省略锚点，`insert_before`、`insert_after` 和 `replace` 要求锚点在选定范围内唯一。发生 `VERSION_CONFLICT` 时重新读取、预览并确认。
 
 ## VPS 部署
 
