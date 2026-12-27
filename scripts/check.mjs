@@ -25,6 +25,30 @@ const testPath = '00-Inbox/验证-' + randomUUID() + '.md';
 const sample = '02-Areas/自我记录/自我记录.md';
 
 try {
+  const protocolVersion = '2026-07-28';
+  const discovery = await fetch(url, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      Accept: 'application/json, text/event-stream',
+      'MCP-Protocol-Version': protocolVersion,
+      'MCP-Method': 'server/discover',
+    },
+    body: JSON.stringify({
+      jsonrpc: '2.0', id: 'openai-mcp-discover', method: 'server/discover',
+      params: { _meta: {
+        'io.modelcontextprotocol/protocolVersion': protocolVersion,
+        'io.modelcontextprotocol/clientCapabilities': {},
+      } },
+    }),
+  });
+  assert.equal(discovery.status, 200);
+  const { result } = await discovery.json();
+  assert.ok(result.supportedVersions.includes(protocolVersion));
+  assert.ok(result.capabilities.tools);
+  assert.match(result.instructions, /get_vault_instructions/);
+  console.log('PASS modern server/discover, tools capability and server instructions');
+
   await Promise.all(clients.map(client => client.connect(new StreamableHTTPClientTransport(url))));
   const { tools } = await a.listTools();
   assert.deepEqual(tools.map(t => t.name).sort(), [

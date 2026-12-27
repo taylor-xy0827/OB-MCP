@@ -1,6 +1,6 @@
 import { createServer } from 'node:http';
-import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js';
+import { toNodeHandler } from '@modelcontextprotocol/node';
+import { createMcpHandler, McpServer } from '@modelcontextprotocol/server';
 import { z } from 'zod';
 import { listDirectory, searchNotes, readNote, getInstructions, createNote, editNote } from './notes.mjs';
 import { NoteError } from './errors.mjs';
@@ -59,19 +59,19 @@ function buildServer() {
   const server = new McpServer({ name: 'Obsidian', version: '1.0.0' }, { instructions });
   server.registerTool('list_directory', {
     description: 'List the immediate subdirectories and Markdown notes in a folder. Use nextOffset to request the next page.',
-    inputSchema: paging, annotations: readOnly,
+    inputSchema: z.object(paging), annotations: readOnly,
   }, tool(listDirectory));
   server.registerTool('search_notes', {
     description: 'Search note paths, headings, and text recursively. Filter by folder, tag, or date heading. Results include paths, headings, line numbers, and excerpts.',
-    inputSchema: {
+    inputSchema: z.object({
       ...paging, query: z.string().trim().min(1).max(300),
       tag: z.string().min(1).max(160).optional(), date: z.iso.date().optional(),
-    },
+    }),
     annotations: readOnly,
   }, tool(searchNotes));
   server.registerTool('read_note', {
     description: 'Read a Markdown note, its outline, a section, or a block. Use the returned full-note version for edits.',
-    inputSchema: { path, mode: z.enum(['body', 'outline']).default('body'), ...target },
+    inputSchema: z.object({ path, mode: z.enum(['body', 'outline']).default('body'), ...target }),
     annotations: readOnly,
   }, tool(args => {
     checkTarget(args);
@@ -82,22 +82,22 @@ function buildServer() {
   }));
   server.registerTool('get_vault_instructions', {
     description: 'Read AGENTS.md for this vault’s structure, conventions, and rules. Call once before the first vault operation in each conversation, including listing, searching, and reading. Reuse the guidelines unless a refresh is needed. Skip only for read-only operations when explicitly requested by the user. A successful read is required before writing.',
-    inputSchema: {}, annotations: readOnly,
+    inputSchema: z.object({}), annotations: readOnly,
   }, tool(getInstructions));
   server.registerTool('create_note', {
     description: 'Create a Markdown note in an existing folder. Show the path and full text, then wait for confirmation. Existing files are never overwritten.',
-    inputSchema: { path, body: text.describe('Full Markdown text of the new note.') },
+    inputSchema: z.object({ path, body: text.describe('Full Markdown text of the new note.') }),
     annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
   }, tool(createNote));
   server.registerTool('edit_note', {
     description: 'Edit a note using its latest version. Show the location and exact change, then wait for confirmation. Append to the target or use a unique text match to insert or replace content.',
-    inputSchema: {
+    inputSchema: z.object({
       path, version: z.string().regex(/^[a-f0-9]{64}$/).describe('Full-note version returned by read_note.'),
       operation: z.enum(['append', 'insert_before', 'insert_after', 'replace']),
       ...target,
       anchor: text.optional().describe('Exact, unique text to match for insertion or replacement. Omit for append.'),
       text: text.describe('Text to add or replace. Include any line breaks needed for insertion.'),
-    },
+    }),
     annotations: { readOnlyHint: false, destructiveHint: true, idempotentHint: false, openWorldHint: false },
   }, tool(args => {
     checkTarget(args);
@@ -109,17 +109,15 @@ function buildServer() {
   return server;
 }
 
+const handleRequest = toNodeHandler(createMcpHandler(buildServer, { legacy: 'stateless' }));
+
 createServer(async (req, res) => {
   if (req.url !== '/mcp' || req.method !== 'POST') {
     res.writeHead(404).end();
     return;
   }
-  const server = buildServer();
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true });
-  res.on('close', () => server.close());
   try {
-    await server.connect(transport);
-    await transport.handleRequest(req, res);
+    await handleRequest(req, res);
   } catch {
     if (!res.headersSent) res.writeHead(500);
     res.end();
